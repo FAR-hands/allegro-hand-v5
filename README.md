@@ -422,9 +422,17 @@ The BHand library (`libBHand.so`) is a precompiled grasp algorithm library from 
 
 ## License
 
-BSD-3-Clause
+This project is licensed under the **MIT License** - see [LICENSE](LICENSE) for details.
+
+### Third-Party Licenses
+
+The following components are derived from Wonik Robotics and are licensed under the **BSD 3-Clause License** (see [LICENSES/WONIK-BSD-3-CLAUSE.txt](LICENSES/WONIK-BSD-3-CLAUSE.txt)):
+
+- `src/allegro_hand/lib/libBHand.so` - BHand grasp algorithm library
+- `src/allegro_hand/urdf/*.urdf` - URDF robot description files
+- `src/allegro_hand/meshes/*.stl` - 3D mesh files
 
 ## Credits
 
-- Wonik Robotics for the Allegro Hand hardware and BHand library
+- **Wonik Robotics** for the Allegro Hand hardware, BHand library, URDF models, and mesh files
 - Original ROS drivers by Sean Yi and the Wonik Robotics team
