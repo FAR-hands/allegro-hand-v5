@@ -1,0 +1,89 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "allegro-hand"
+version = "1.0.0"
+description = "Python library for controlling Allegro Hand V5 robotic hand"
+readme = "README.md"
+license = {text = "BSD-3-Clause"}
+requires-python = ">=3.8"
+authors = [
+    {name = "Mahi Shafiullah", email = "nmmahi@gmail.com"}
+]
+keywords = ["robotics", "allegro", "hand", "dexterous", "manipulation"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: BSD License",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering",
+]
+dependencies = [
+    "python-can>=4.0.0",
+    "numpy>=1.20.0",
+]
+
+[project.optional-dependencies]
+viz = [
+    "viser>=0.2.23",
+    "yourdfpy>=0.0.57",
+    "trimesh>=4.0.0",
+]
+dev = [
+    "pytest>=7.0.0",
+    "pytest-cov>=4.0.0",
+    "black>=23.0.0",
+    "ruff>=0.1.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/FAR-hands/allegro_hand"
+Documentation = "https://github.com/FAR-hands/allegro_hand"
+Repository = "https://github.com/FAR-hands/allegro_hand"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+allegro_hand = ["lib/*.so", "urdf/*.urdf", "meshes/*.stl"]
+
+[tool.black]
+line-length = 100
+target-version = ["py38", "py39", "py310", "py311", "py312"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py38"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "C4"]
+ignore = ["E501"]
+
+[tool.pixi.workspace]
+channels = ["conda-forge"]
+platforms = ["linux-64"]
+
+[tool.pixi.pypi-dependencies]
+allegro-hand = { path = ".", editable = true }
+
+[tool.pixi.environments]
+default = { solve-group = "default" }
+viz = { features = ["viz"], solve-group = "default" }
+dev = { features = ["dev", "viz"], solve-group = "default" }
+
+[tool.pixi.tasks]
+
+[tool.pixi.dependencies]
+
+[tool.pixi.feature.viz.dependencies]
+viser = ">=0.2.23,<0.3"
+yourdfpy = ">=0.0.57,<0.0.58"
+trimesh = ">=4.11.1,<5"

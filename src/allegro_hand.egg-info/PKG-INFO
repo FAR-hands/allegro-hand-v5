@@ -1,0 +1,357 @@
+Metadata-Version: 2.4
+Name: allegro-hand
+Version: 1.0.0
+Summary: Python library for controlling Allegro Hand V5 robotic hand
+Author-email: Mahi Shafiullah <nmmahi@gmail.com>
+License: BSD-3-Clause
+Project-URL: Homepage, https://github.com/FAR-hands/allegro_hand
+Project-URL: Documentation, https://github.com/FAR-hands/allegro_hand
+Project-URL: Repository, https://github.com/FAR-hands/allegro_hand
+Keywords: robotics,allegro,hand,dexterous,manipulation
+Classifier: Development Status :: 4 - Beta
+Classifier: Intended Audience :: Science/Research
+Classifier: License :: OSI Approved :: BSD License
+Classifier: Operating System :: POSIX :: Linux
+Classifier: Programming Language :: Python :: 3
+Classifier: Programming Language :: Python :: 3.8
+Classifier: Programming Language :: Python :: 3.9
+Classifier: Programming Language :: Python :: 3.10
+Classifier: Programming Language :: Python :: 3.11
+Classifier: Programming Language :: Python :: 3.12
+Classifier: Topic :: Scientific/Engineering
+Requires-Python: >=3.8
+Description-Content-Type: text/markdown
+Requires-Dist: python-can>=4.0.0
+Requires-Dist: numpy>=1.20.0
+Provides-Extra: viz
+Requires-Dist: viser>=0.2.23; extra == "viz"
+Requires-Dist: yourdfpy>=0.0.57; extra == "viz"
+Requires-Dist: trimesh>=4.0.0; extra == "viz"
+Provides-Extra: dev
+Requires-Dist: pytest>=7.0.0; extra == "dev"
+Requires-Dist: pytest-cov>=4.0.0; extra == "dev"
+Requires-Dist: black>=23.0.0; extra == "dev"
+Requires-Dist: ruff>=0.1.0; extra == "dev"
+
+# Allegro Hand Python Library
+
+A pure Python library for controlling Allegro Hand V5 robotic hand **without ROS dependencies**.
+
+## Features
+
+- **No ROS required** - Direct CAN communication via SocketCAN
+- **Simple API** - High-level methods for grasps and position control
+- **Real-time control** - ~500Hz control loop with BHand grasp algorithms
+- **Full access** - Position reading, torque control, tactile sensing
+- **Pythonic** - Context managers, callbacks, NumPy arrays
+
+## Installation
+
+### Prerequisites
+
+1. **Linux with SocketCAN support** (Ubuntu 20.04/22.04 recommended)
+
+2. **Set up CAN interface:**
+   ```bash
+   # Load kernel modules
+   sudo modprobe can
+   sudo modprobe can_raw
+   sudo modprobe vcan  # For testing without hardware
+
+   # Configure CAN interface (adjust for your hardware)
+   sudo ip link set can0 type can bitrate 1000000
+   sudo ip link set can0 up
+
+   # Verify
+   ip link show can0
+   ```
+
+3. **Install Python dependencies:**
+   ```bash
+   pip install python-can numpy
+   ```
+
+### Install from source
+
+```bash
+cd allegro-hand
+pip install -e .
+```
+
+### Install from pip (when published)
+
+```bash
+pip install allegro-hand
+```
+
+## Quick Start
+
+```python
+from allegro_hand import AllegroHand
+
+# Connect to hand
+hand = AllegroHand(hand_type="right", can_channel="can0")
+hand.connect()
+
+# Execute grasps
+hand.home()
+hand.grasp_3()
+hand.pinch()
+
+# Read sensor data
+positions = hand.get_positions()  # 16 joint angles in radians
+tactile = hand.get_tactile()      # 4 fingertip force values
+
+# Position control
+target = [0.0] * 16
+target[1] = 0.5  # Bend index finger
+hand.move_to(target)
+
+# Disconnect
+hand.disconnect()
+```
+
+### Using Context Manager
+
+```python
+with AllegroHand(hand_type="right", can_channel="can0") as hand:
+    hand.home()
+    hand.grasp_4()
+    positions = hand.get_positions()
+# Automatically disconnects
+```
+
+## API Reference
+
+### Constructor
+
+```python
+AllegroHand(
+    hand_type="right",      # "left" or "right"
+    hardware_type="B",      # "A" (non-geared) or "B" (geared)
+    can_channel="can0",     # CAN interface name
+    control_frequency=500,  # Control loop Hz
+    strict=False,           # Raise exceptions on errors
+)
+```
+
+### Connection
+
+| Method | Description |
+|--------|-------------|
+| `connect()` | Connect to hand and start control loop |
+| `disconnect()` | Stop control loop and disconnect |
+| `set_strict_mode(bool)` | Enable/disable exception raising |
+
+### Grasps
+
+| Method | Description |
+|--------|-------------|
+| `home()` | Move to home position |
+| `grasp_3()` | 3-finger grasp (index, middle, thumb) |
+| `grasp_4()` | 4-finger grasp (all fingers) |
+| `pinch_it()` | Index-thumb pinch |
+| `pinch_mt()` | Middle-thumb pinch |
+| `envelop()` | Enveloping grasp |
+| `gravity_comp()` | Gravity compensation mode |
+| `off()` | Turn off motors |
+
+### Position Control
+
+| Method | Description |
+|--------|-------------|
+| `move_to(positions, wait=True)` | Move to joint positions (16 values, radians) |
+| `get_positions()` | Get current joint positions |
+| `get_velocities()` | Get current joint velocities |
+| `get_torques()` | Get commanded torques |
+
+### Sensing
+
+| Method | Description |
+|--------|-------------|
+| `get_tactile()` | Get tactile sensor readings (4 values) |
+| `get_fingertip_positions()` | Get FK fingertip positions (x, y, z) |
+
+### Parameters
+
+| Method | Description |
+|--------|-------------|
+| `set_motion_time(seconds)` | Set movement duration |
+| `set_grasp_force(force)` | Set grasping force |
+| `set_orientation(roll, pitch, yaw)` | Set palm orientation for gravity comp |
+| `set_pd_gains(kp, kd)` | Set PD control gains |
+
+### Advanced Control
+
+```python
+# Direct torque control (use with caution)
+with hand.torque_mode():
+    hand.set_torques([...])  # 16 torque values
+```
+
+### Callbacks
+
+```python
+# Called every control cycle (~500Hz)
+def on_position(time_s, positions):
+    print(f"Time: {time_s}, Pos: {positions}")
+
+hand.set_position_callback(on_position)
+```
+
+### Emergency Stop
+
+```python
+hand.emergency_stop()       # Immediately stop
+hand.reset_emergency_stop() # Allow operation again
+```
+
+## Joint Ordering
+
+The hand has 16 joints (4 per finger):
+
+| Index | Finger | Joint |
+|-------|--------|-------|
+| 0-3 | Index | rotation, MCP, PIP, DIP |
+| 4-7 | Middle | rotation, MCP, PIP, DIP |
+| 8-11 | Ring/Pinky | rotation, MCP, PIP, DIP |
+| 12-15 | Thumb | rotation, MCP, PIP, DIP |
+
+## Examples
+
+See the `examples/` directory:
+
+- `basic_control.py` - Connect, grasp, read sensors
+- `position_control.py` - Move to specific positions, tracking
+- `torque_control.py` - Gravity compensation, direct torque control
+
+```bash
+# Run examples
+python examples/basic_control.py
+python examples/position_control.py
+python examples/torque_control.py gravity
+```
+
+## Architecture
+
+```
+allegro_hand/
+├── hand.py          # High-level AllegroHand class
+├── control_loop.py  # 500Hz control thread
+├── can_driver.py    # SocketCAN communication
+├── bhand.py         # ctypes wrapper for libBHand.so
+└── lib/
+    └── libBHand.so  # Precompiled grasp algorithm library
+```
+
+### Control Flow
+
+```
+User API (hand.py)
+       │
+       ▼
+Control Loop (500Hz thread)
+       │
+       ├──► BHand Library (grasp algorithms)
+       │           │
+       │           ▼
+       │    Compute torques
+       │
+       ▼
+CAN Driver (python-can)
+       │
+       ▼
+SocketCAN → Allegro Hand Hardware
+```
+
+## Hardware Setup
+
+### CAN Interface
+
+The Allegro Hand communicates over CAN bus at 1 Mbps. Common setups:
+
+**USB-CAN Adapter (e.g., PCAN-USB):**
+```bash
+sudo ip link set can0 type can bitrate 1000000
+sudo ip link set can0 up
+```
+
+**Built-in CAN (e.g., Raspberry Pi with MCP2515):**
+```bash
+# Add to /boot/config.txt:
+# dtoverlay=mcp2515-can0,oscillator=16000000,interrupt=25
+
+sudo ip link set can0 type can bitrate 1000000
+sudo ip link set can0 up
+```
+
+### Permissions
+
+To use CAN without sudo, add your user to the `dialout` group:
+```bash
+sudo usermod -a -G dialout $USER
+# Log out and back in
+```
+
+Or set capabilities:
+```bash
+sudo setcap cap_net_admin,cap_net_raw+ep $(which python3)
+```
+
+## Troubleshooting
+
+### "Network is down"
+
+CAN interface not configured:
+```bash
+sudo ip link set can0 up
+```
+
+### "No buffer space available"
+
+CAN transmit queue full. The hand may not be connected or powered:
+```bash
+# Check CAN statistics
+ip -s link show can0
+
+# Reset interface
+sudo ip link set can0 down
+sudo ip link set can0 up
+```
+
+### "libBHand.so not found"
+
+The library should be bundled with the package. If not:
+```bash
+# Install system-wide
+sudo cp libBHand.so /usr/local/lib/
+sudo ldconfig
+```
+
+### Connection timeout
+
+- Check CAN wiring
+- Verify hand is powered
+- Try `candump can0` to see if messages are received
+
+## BHand Library
+
+The BHand library (`libBHand.so`) is a precompiled grasp algorithm library from Wonik Robotics. It provides:
+
+- Predefined grasp primitives
+- PD joint control
+- Gravity compensation
+- Forward kinematics
+
+**Supported architectures:**
+- x86-64 (default)
+- ARM64 (download from [Wonikrobotics-git/Bhandlib_ARM](https://github.com/Wonikrobotics-git/Bhandlib_ARM))
+
+## License
+
+BSD-3-Clause
+
+## Credits
+
+- Wonik Robotics for the Allegro Hand hardware and BHand library
+- Original ROS drivers by Sean Yi and the Wonik Robotics team

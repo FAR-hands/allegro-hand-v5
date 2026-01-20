@@ -1,0 +1,13 @@
+python-can>=4.0.0
+numpy>=1.20.0
+
+[dev]
+pytest>=7.0.0
+pytest-cov>=4.0.0
+black>=23.0.0
+ruff>=0.1.0
+
+[viz]
+viser>=0.2.23
+yourdfpy>=0.0.57
+trimesh>=4.0.0
