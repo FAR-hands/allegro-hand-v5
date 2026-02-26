@@ -18,22 +18,23 @@ from allegro_hand.exceptions import AllegroCANError, AllegroConnectionError, All
 
 logger = logging.getLogger(__name__)
 
-# CAN Message IDs (from candef.h)
-# Commands
-ID_CMD_SYSTEM_ON = 0x40
-ID_CMD_SYSTEM_OFF = 0x41
+# CAN Message IDs (AllegroHand V5, section 11.2 of user manual)
+# Commands (host -> hand)
+ID_CMD_SYSTEM_ON = 0x40   # Engage joint motor driver
+ID_CMD_SYSTEM_OFF = 0x41  # Disable joint motor driver
 ID_CMD_SET_TORQUE = 0x60  # Base ID, +0..3 for each finger
-ID_CMD_SET_POSE = 0xE0  # Base ID, +0..3 for each finger
-ID_CMD_SET_PERIOD = 0x81
-ID_CMD_FINGERTIP = 0x50  # Base ID, +0..3 for each finger
-ID_CMD_CONFIG = 0x68
+ID_CMD_PICK = 0x11        # Built-in pick motion
+ID_CMD_PLACE = 0x12       # Built-in place motion
 
-# RTR (Request) IDs
-ID_RTR_HAND_INFO = 0x80
-ID_RTR_SERIAL = 0x88
+# RTR (Request) IDs — host sends remote frame, hand replies
+ID_RTR_HAND_INFO = 0x80   # Product information and status
+ID_RTR_SERIAL = 0x88      # Product serial number
 ID_RTR_FINGER_POSE = 0x20  # Base ID, +0..3 for each finger
-ID_RTR_IMU_DATA = 0x30
-ID_RTR_TEMPERATURE = 0x38  # Base ID, +0..3 for each sensor
+
+# Unsolicited messages (hand -> host)
+ID_MSG_FINGERTIP_1 = 0x50  # Fingertip pressure sensor #1 (index+middle)
+ID_MSG_FINGERTIP_2 = 0x52  # Fingertip pressure sensor #2 (ring+thumb)
+ID_MSG_ERROR = 0xEE        # Error frame from hand
 
 # Constants
 NUM_FINGERS = 4
@@ -61,7 +62,6 @@ class HandState:
 
     positions: np.ndarray = field(default_factory=lambda: np.zeros(NUM_JOINTS))
     velocities: np.ndarray = field(default_factory=lambda: np.zeros(NUM_JOINTS))
-    temperatures: np.ndarray = field(default_factory=lambda: np.zeros(NUM_JOINTS))
     tactile: np.ndarray = field(default_factory=lambda: np.zeros(NUM_FINGERS))
     position_ready_flags: int = 0  # Bitmask for received finger data
     timestamp: float = 0.0
@@ -279,26 +279,6 @@ class AllegroCANDriver:
             self._hand_info.servo_on = False
         return success
 
-    def set_period(
-        self,
-        position_period_ms: int = 3,
-        imu_period_ms: int = 0,
-        temperature_period_ms: int = 0,
-    ) -> bool:
-        """
-        Set data reporting periods.
-
-        Args:
-            position_period_ms: Position reporting period in milliseconds.
-            imu_period_ms: IMU reporting period (0 to disable).
-            temperature_period_ms: Temperature reporting period (0 to disable).
-
-        Returns:
-            True if command sent successfully.
-        """
-        data = struct.pack("<HHH", position_period_ms, imu_period_ms, temperature_period_ms)
-        return self._send_message(ID_CMD_SET_PERIOD, data)
-
     def request_hand_info(self) -> bool:
         """Request hand hardware/firmware information."""
         return self._send_message(ID_RTR_HAND_INFO, is_rtr=True)
@@ -397,19 +377,10 @@ class AllegroCANDriver:
         elif arb_id == ID_RTR_SERIAL:
             self._parse_serial(data)
 
-        # Temperature
-        elif ID_RTR_TEMPERATURE <= arb_id <= ID_RTR_TEMPERATURE + 3:
-            sensor_idx = arb_id - ID_RTR_TEMPERATURE
-            self._parse_temperature(sensor_idx, data)
-
         # Tactile/fingertip sensors
-        elif arb_id in (ID_CMD_FINGERTIP, ID_CMD_FINGERTIP + 2):
-            finger_idx = arb_id - ID_CMD_FINGERTIP
+        elif arb_id in (ID_MSG_FINGERTIP_1, ID_MSG_FINGERTIP_2):
+            finger_idx = arb_id - ID_MSG_FINGERTIP_1
             self._parse_tactile(finger_idx, data)
-
-        # IMU data
-        elif arb_id == ID_RTR_IMU_DATA:
-            self._parse_imu(data)
 
         else:
             logger.debug(f"Unknown CAN message ID: 0x{arb_id:02X}")
@@ -472,15 +443,6 @@ class AllegroCANDriver:
             f"Hardware: {self._hand_info.hardware_type}"
         )
 
-    def _parse_temperature(self, sensor_idx: int, data: bytes) -> None:
-        """Parse temperature message."""
-        if len(data) < 4:
-            return
-
-        base_joint = sensor_idx * NUM_JOINTS_PER_FINGER
-        for i in range(min(4, len(data))):
-            self._state.temperatures[base_joint + i] = data[i]
-
     def _parse_tactile(self, finger_idx: int, data: bytes) -> None:
         """Parse tactile sensor message."""
         if len(data) < 8:
@@ -502,14 +464,6 @@ class AllegroCANDriver:
 
         if self._tactile_callback:
             self._tactile_callback(self._state.tactile.copy())
-
-    def _parse_imu(self, data: bytes) -> None:
-        """Parse IMU data message."""
-        if len(data) < 6:
-            return
-
-        roll, pitch, yaw = struct.unpack("<hhh", data[:6])
-        logger.debug(f"IMU: roll={roll}, pitch={pitch}, yaw={yaw}")
 
     def set_position_callback(self, callback: Optional[Callable[[np.ndarray], None]]) -> None:
         """Set callback for position updates."""
@@ -581,10 +535,6 @@ class AllegroCANDriver:
         self.request_serial()
         time.sleep(0.1)
         self.process_messages()
-
-        # Set communication period (3ms for positions)
-        self.set_period(position_period_ms=3)
-        time.sleep(0.01)
 
         # Turn on servos
         self.servo_on()
